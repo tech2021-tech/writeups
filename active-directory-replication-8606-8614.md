@@ -1,3 +1,5 @@
+🇫🇷 **Français** · [🇬🇧 English](active-directory-replication-8606-8614.en.md)
+
 # Réparer une réplication Active Directory morte sans reconstruire de contrôleur de domaine
 
 > **Note.** Retour d'expérience générique, volontairement anonymisé : aucun nom d'organisation, aucune adresse IP, aucun nom d'hôte réel. Le but est de partager une **méthode de diagnostic et de remédiation** réutilisable.
@@ -8,65 +10,55 @@ Une partition d'annuaire (`DomainDnsZones`) ne se répliquait plus depuis **plus
 
 ## Symptômes
 
-- Journaux `Directory Service` remplis d'événements **8606** et **8614** (« la réplication entrante a été désactivée car le partenaire est absent depuis plus longtemps que la durée de vie des objets supprimés »).
+- Journaux `Directory Service` remplis d'événements **8606** et **8614**.
 - `repadmin /replsummary` : échecs à répétition, `%% error` élevé sur **une seule** partition.
 - Résolution DNS interne dégradée / incohérente selon le serveur interrogé.
 
-## Étape 1 — Cadrer *quelle* partition est morte (et pas les autres)
+## Étape 1 — Cadrer *quelle* partition est morte
 
-L'erreur classique est de traiter « l'AD » comme un bloc. Or la réplication est **par partition**. On isole le périmètre exact :
+La réplication est **par partition**. On isole le périmètre exact :
 
 ```powershell
-repadmin /showrepl * /csv > showrepl.csv     # vue par partition + partenaire + dernier succès
+repadmin /showrepl * /csv > showrepl.csv
 repadmin /replsummary
 dcdiag /v /c /e > dcdiag.txt
 ```
 
-Ici, seules les tentatives sur **`DomainDnsZones`** échouaient (dans les deux sens), avec un **dernier succès datant de plusieurs années**. Les partitions `Schema`, `Configuration` et `Domain` se répliquaient normalement. **Diagnostic clé : problème circonscrit à une partition applicative, cœur de l'annuaire sain.**
+Ici, seules les tentatives sur **`DomainDnsZones`** échouaient, dernier succès datant de plusieurs années. Les partitions `Schema`, `Configuration` et `Domain` se répliquaient normalement. **Cœur de l'annuaire sain.**
 
 ## Étape 2 — Écarter les deux pièges qui poussent à tout reconstruire
 
-1. **Y a-t-il un rollback d'USN ?** (restauration non supportée d'un DC → corruption silencieuse.) On contrôle `dcdiag`, l'état du service et l'absence d'invalidation d'`invocationId`. → **Non**.
-2. **Le tombstone est-il dépassé ?** Oui, largement. La réplication *normale* ne repartira donc jamais seule sur cette partition : il faut la **ré-amorcer**.
+1. **Rollback d'USN ?** → **Non**.
+2. **Tombstone dépassé ?** Oui : la réplication normale ne repartira jamais seule → il faut **ré-amorcer** la partition.
 
-Conclusion : **aucune raison de reconstruire le DC** (opération longue et risquée : transfert FSMO, DNS, GPO…). On cible la **seule partition malade**.
+Conclusion : **aucune raison de reconstruire le DC**. On cible la **seule partition malade**.
 
 ## Étape 3 — Sauvegarder, puis re-héberger la partition applicative
 
-**Garde-fous d'abord** (non négociables) :
-
-- Sauvegarde **System State** du/des DC concernés avant toute action.
-- **Pas** de `repadmin /replicate ... /force`, **pas** de réanimation aveugle d'objets *lingering*.
-- Fenêtre de maintenance + plan de rollback écrit.
-
-Une partition applicative comme `DomainDnsZones` peut être **retirée puis ré-ajoutée** en réplica sur le DC affecté. En repartant d'une copie saine détenue par un partenaire à jour, elle se **ré-amorce proprement**, sans reconstruire le DC :
+**Garde-fous d'abord** : sauvegarde **System State** ; **pas** de `/force` ni de réanimation aveugle d'objets *lingering* ; fenêtre de maintenance + plan de rollback.
 
 ```text
 # Schéma conceptuel (à adapter, en fenêtre de maintenance) :
-# 1. Confirmer un DC "source" détenant une copie SAINE et à jour de DomainDnsZones.
-# 2. Sur le DC défaillant : retirer le réplica de la partition défaillante
-#    (ntdsutil "partition management").
-# 3. Ré-ajouter le réplica de DomainDnsZones -> ré-amorçage depuis la source saine.
-# 4. Laisser la réplication converger.
+# 1. Confirmer un DC "source" avec une copie SAINE de DomainDnsZones.
+# 2. Retirer le réplica de la partition défaillante (ntdsutil "partition management").
+# 3. Ré-ajouter DomainDnsZones -> ré-amorçage depuis la source saine.
+# 4. Laisser converger.
 ```
-
-> ⚠️ Les commandes exactes (`ntdsutil`, gestion des partitions) dépendent de la topologie. Testez sur une maquette avant la prod, gardez la sauvegarde System State à portée.
 
 ## Étape 4 — Vérifier la convergence
 
 ```powershell
-repadmin /replsummary          # objectif : 0 échec sur DomainDnsZones
-repadmin /showrepl
+repadmin /replsummary
 dcdiag /test:replications
 ```
 
-Critère de sortie : `replsummary` **vert**, dernier succès **récent** sur toutes les partitions, résolution DNS interne cohérente quel que soit le serveur interrogé.
+Critère de sortie : `replsummary` **vert**, résolution DNS cohérente partout.
 
 ## Ce que j'en retire
 
-- **La réplication AD se raisonne par partition, pas en bloc.** Un `DomainDnsZones` mort ≠ un annuaire mort.
-- **« Reconstruire le DC » est rarement la bonne première réponse** : coûteux, risqué, souvent disproportionné.
-- **Diagnostiquer avant d'agir, sauvegarder avant de réparer, converger avant de refermer.** Une panne vieille de plusieurs années se résout en heures quand on cible la bonne cause.
+- **La réplication AD se raisonne par partition, pas en bloc.**
+- **« Reconstruire le DC » est rarement la bonne première réponse.**
+- **Diagnostiquer avant d'agir, sauvegarder avant de réparer, converger avant de refermer.**
 
 ---
 

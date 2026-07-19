@@ -1,9 +1,9 @@
-# writeups — retours d'expérience techniques
+# writeups — technical write-ups
 
-Notes techniques et retours d'expérience **anonymisés** sur l'exploitation d'infrastructures critiques (réseau, sécurité, DNS, systèmes).
+Technical notes and war stories (**anonymized**) from operating critical infrastructure (network, security, DNS, systems).
 
-## Notes
+## Articles
 
-- [Réparer une réplication Active Directory morte (8606/8614 sur DomainDnsZones) sans reconstruire de contrôleur de domaine](active-directory-replication-8606-8614.md)
+- **Fixing a dead Active Directory replication (8606/8614 on DomainDnsZones) without rebuilding a domain controller** — 🇫🇷 [Français](active-directory-replication-8606-8614.md) · 🇬🇧 [English](active-directory-replication-8606-8614.en.md)
 
-_À venir : SOC à budget zéro (Wazuh + n8n), DNS interne haute disponibilité + Protective DNS._
+_More to come: zero-budget SOC (Wazuh + n8n), highly available internal DNS + Protective DNS._
